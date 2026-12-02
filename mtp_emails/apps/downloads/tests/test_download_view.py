@@ -144,15 +144,16 @@ class PrivateEstateDownloadViewTestCase(SimpleTestCase):
         mock_csv_response(mock_s3)
         token = issue_token(self.path, 'test-signing-key', 60)
         legacy_path = 'emails/private-estate-credits/2026-11-13/PR1/random/payment.csv'
-        for url, params in ((reverse('private-download'), {'token': token}),
-                            (download_view_url(legacy_path), {})):
+        # the token, or for a legacy link its path, is what must never reach the logs
+        for url, params, secret in ((reverse('private-download'), {'token': token}, token),
+                                    (download_view_url(legacy_path), {}, legacy_path)):
             with self.subTest(url=url), self.assertLogs(level='DEBUG') as logs:
                 response = self.client.head(url, params)
                 self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
                 self.assertEqual(response['Allow'], 'GET')
                 self.assertEqual(response['Referrer-Policy'], 'no-referrer')
                 self.assertFalse(any('download started' in line for line in logs.output))
-                self.assertFalse(any(token in line for line in logs.output))
+                self.assertFalse(any(secret in line for line in logs.output))
         mock_s3().download_as_streaming_response.assert_not_called()
 
     @mock.patch('downloads.views.S3BucketClient')
