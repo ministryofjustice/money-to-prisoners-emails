@@ -11,6 +11,7 @@ from django.conf import settings
 from django.core import signing
 from django.http import Http404
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 from mtp_common.private_estate_downloads import LEGACY_LIFETIME_SECONDS, PREFIX, read_token
 from mtp_common.s3_bucket import S3BucketClient, S3BucketError
 
@@ -27,6 +28,9 @@ def get_s3_bucket_client():
         raise
 
 
+# Email security scanners check links with HEAD as soon as an email arrives. Answering HEAD like
+# GET would fetch the file from S3 and log a download nobody made, so only GET is allowed.
+@require_GET
 def download_view(request, bucket_path: str):
     if (not bucket_path.startswith('emails/') or '\\' in bucket_path
             or any(part in ('.', '..') for part in bucket_path.split('/'))):
@@ -45,6 +49,7 @@ def download_view(request, bucket_path: str):
     return prepare_response(response, bucket_path)
 
 
+@require_GET
 def private_download_view(request):
     token = request.GET.get('token', '')
     try:

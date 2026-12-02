@@ -140,6 +140,22 @@ class PrivateEstateDownloadViewTestCase(SimpleTestCase):
         self.assertEqual(response['Referrer-Policy'], 'same-origin')
 
     @mock.patch('downloads.views.S3BucketClient')
+    def test_head_requests_are_refused_without_reaching_s3_or_logging_a_download(self, mock_s3):
+        mock_csv_response(mock_s3)
+        token = issue_token(self.path, 'test-signing-key', 60)
+        legacy_path = 'emails/private-estate-credits/2026-11-13/PR1/random/payment.csv'
+        for url, params in ((reverse('private-download'), {'token': token}),
+                            (download_view_url(legacy_path), {})):
+            with self.subTest(url=url), self.assertLogs(level='DEBUG') as logs:
+                response = self.client.head(url, params)
+                self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
+                self.assertEqual(response['Allow'], 'GET')
+                self.assertEqual(response['Referrer-Policy'], 'no-referrer')
+                self.assertFalse(any('download started' in line for line in logs.output))
+                self.assertFalse(any(token in line for line in logs.output))
+        mock_s3().download_as_streaming_response.assert_not_called()
+
+    @mock.patch('downloads.views.S3BucketClient')
     def test_unsigned_tampered_and_expired_links_do_not_reach_s3(self, mock_s3):
         token = issue_token(self.path, 'test-signing-key', 1)
         with mock.patch('mtp_common.private_estate_downloads.time.time', return_value=9999999999):
